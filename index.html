@@ -39,8 +39,6 @@
     .local::before, .dot { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--middle); flex: 0 0 auto; }
     .button { min-height: 34px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 7px; background: #172232; font-size: 13px; white-space: nowrap; }
     .button:hover:not(:disabled) { border-color: #6180b1; background: #20314a; }
-    .button.primary { background: #a9c5ff; border-color: transparent; color: #111e37; font-weight: 700; }
-    .button.primary:hover:not(:disabled) { background: #c3d6ff; }
     .button.ghost { background: transparent; color: var(--blue); }
     .button.small { min-height: 28px; padding: 3px 9px; font-size: 12px; }
     main { padding-top: 32px; padding-bottom: 22px; }
@@ -55,7 +53,8 @@
     .segmented button { padding: 4px 9px; font-size: 12px; color: var(--muted); background: transparent; border: 0; border-radius: 5px; white-space: nowrap; }
     .segmented button:hover { color: var(--text); background: #1b2a41; }
     .segmented button[aria-pressed="true"] { color: #e1eaff; background: #2a3d5b; }
-    .photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 15px 12px; }
+    .photos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 15px 12px; }
+    .photos.is-comparing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .photo { min-width: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--inset); }
     .photo-head, .photo-foot { padding: 8px 10px; justify-content: space-between; }
     .photo-head { min-height: 44px; font-size: 13px; font-weight: 650; }
@@ -224,20 +223,20 @@
   <header class="topbar">
     <div class="top-inner">
       <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>色调工作台</div>
-      <div class="control-row"><span class="local">本地处理</span><button class="button primary" id="export" disabled>↓ 导出报告</button></div>
+      <span class="local">本地处理</span>
     </div>
   </header>
   <main>
     <div class="heading-row">
       <div>
         <h1>照片调色分析</h1>
-        <p class="subtitle muted">分别查看阴影、中间调和高光的偏色，与参考图逐段对照。</p>
+        <p class="subtitle muted">分别查看阴影、中间调和高光的偏色。</p>
       </div>
-      <button id="demo" class="button">载入样片</button>
+      <button id="toggle-comparison" class="button" disabled>进入对比模式</button>
     </div>
     <div class="viewbar">
       <nav aria-label="分析工具">
-        <button data-view="overview" aria-pressed="true">总览与对照</button>
+        <button data-view="overview" aria-pressed="true">总览</button>
         <button data-view="inspect" aria-pressed="false">查看与拾色</button>
         <button data-view="palette" aria-pressed="false">明暗调色板</button>
         <button data-view="scopes" aria-pressed="false">示波器</button>
@@ -248,19 +247,19 @@
       <div class="column left">
         <section class="panel photos-panel" aria-labelledby="photos-title">
           <div class="section-head">
-            <h2 id="photos-title">照片对照</h2>
+            <h2 id="photos-title">照片预览</h2>
             <div class="segmented" id="mask-controls" aria-label="明度遮罩">
               <button data-mask="-1" aria-pressed="true">整图</button><button data-mask="0" aria-pressed="false">阴影</button><button data-mask="1" aria-pressed="false">中间调</button><button data-mask="2" aria-pressed="false">高光</button>
             </div>
           </div>
-          <div class="photos">
+          <div class="photos" id="photos">
             <figure class="photo" id="source">
-              <div class="photo-head"><span class="tone-name"><i class="dot source-dot"></i>待调图</span><button class="button small ghost replace" aria-label="更换待调图">更换</button></div>
-              <div class="stage"><canvas aria-label="待调图预览" role="img" hidden></canvas><span class="drop-message">拖放图片到这里</span></div>
+              <div class="photo-head"><span class="tone-name"><i class="dot source-dot"></i><span id="source-label">照片</span></span><button class="button small ghost replace" aria-label="选择照片">选择照片</button></div>
+              <div class="stage"><canvas aria-label="照片预览" role="img" hidden></canvas><span class="drop-message">拖放图片到这里</span></div>
               <figcaption class="photo-foot"><span class="file">等待图片</span><span class="mono size"></span></figcaption>
               <input class="file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
             </figure>
-            <figure class="photo" id="reference">
+            <figure class="photo" id="reference" hidden>
               <div class="photo-head"><span class="tone-name"><i class="dot reference-dot"></i>参考图</span><button class="button small ghost replace" aria-label="更换参考图">更换</button></div>
               <div class="stage"><canvas aria-label="参考图预览" role="img" hidden></canvas><span class="drop-message">拖放图片到这里</span></div>
               <figcaption class="photo-foot"><span class="file">等待图片</span><span class="mono size"></span></figcaption>
@@ -276,10 +275,10 @@
           </div>
         </section>
         <section class="panel distribution-panel" aria-labelledby="distribution-title">
-          <div class="section-head"><h2 id="distribution-title">明度与色相占比</h2><span class="muted">待调图</span></div>
+          <div class="section-head"><h2 id="distribution-title">明度与色相占比</h2><span class="muted" id="distribution-source" hidden>待调图</span></div>
           <div class="distribution" id="distribution"></div>
         </section>
-        <section class="panel compare-panel" aria-labelledby="compare-title">
+        <section class="panel compare-panel" id="compare-panel" aria-labelledby="compare-title" hidden>
           <div class="section-head"><h2 id="compare-title">逐段对照</h2><span class="muted">参考图 − 待调图</span></div>
           <div class="table-wrap">
             <table>
@@ -294,15 +293,15 @@
         <section class="panel hist-panel" aria-labelledby="hist-title">
           <div class="section-head"><h2 id="hist-title">明度分布</h2><button id="reset" class="button small ghost">重置阈值</button></div>
           <div class="hist-body">
-            <div class="hist-legend"><span><i></i>待调图</span><span><i class="ref-line"></i>参考图</span></div>
-            <canvas id="histogram" width="440" height="100" role="img" aria-label="待调图和参考图的 CIELAB 明度分布"></canvas>
+            <div class="hist-legend" id="hist-legend" hidden><span><i></i>待调图</span><span><i class="ref-line"></i>参考图</span></div>
+            <canvas id="histogram" width="440" height="100" role="img" aria-label="照片的 CIELAB 明度分布"></canvas>
             <div class="hist-axis"><span>0</span><span>25</span><span>50</span><span>75</span><span>100 L*</span></div>
             <label class="threshold" for="lower"><span>阴影／中间调</span><input id="lower" type="range" min="1" max="99" value="33"><output id="lower-value" class="mono">33</output></label>
             <label class="threshold" for="upper"><span>中间调／高光</span><input id="upper" type="range" min="1" max="99" value="66"><output id="upper-value" class="mono">66</output></label>
           </div>
         </section>
         <section class="panel tones-panel" aria-labelledby="tone-title">
-          <div class="section-head"><h2 id="tone-title">三段偏色</h2><span class="muted" id="tone-subtitle">待调图 · 整图</span></div>
+          <div class="section-head"><h2 id="tone-title">三段偏色</h2><span class="muted" id="tone-subtitle">整图</span></div>
           <div id="tones" class="tones"></div>
         </section>
       </div>
@@ -413,6 +412,8 @@
   let selectRegion = false;
   let renderFrame = 0;
   let view = 'overview';
+  let comparing = false;
+  const displayedPhotoIds = () => comparing ? photoIds : ['source'];
   const activePhoto = () => photos[$('analysis-photo').value];
   const hueNames = ['红色', '橙色', '黄色', '黄绿色', '绿色', '青绿色', '青色', '天蓝色', '蓝色', '蓝紫色', '紫红色', '玫红色'];
   const chromaMinimum = 5;
@@ -491,7 +492,7 @@
     });
   }
 
-  function makePhoto(image, name, demoGrade = false) {
+  function makePhoto(image, name) {
     const scale = Math.min(1, 1050 / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -502,12 +503,6 @@
     const labs = new Float32Array(pixels.data.length);
     for (let i = 0; i < labs.length; i += 4) {
       if (pixels.data[i + 3] !== 255) continue;
-      if (demoGrade) {
-        const level = (0.213 * pixels.data[i] + 0.715 * pixels.data[i + 1] + 0.072 * pixels.data[i + 2]) / 255;
-        pixels.data[i] += 32 * level - 11 + 15 * level ** 2;
-        pixels.data[i + 1] += 4 + 5 * level;
-        pixels.data[i + 2] += 13 - 36 * level;
-      }
       const [l, a, b] = labFromRgb(pixels.data[i], pixels.data[i + 1], pixels.data[i + 2]);
       labs[i] = l;
       labs[i + 1] = a;
@@ -706,7 +701,7 @@
       ctx.lineTo(width, y + .5);
       ctx.stroke();
     }
-    const peak = Math.max(.01, ...source.bins, ...reference.bins);
+    const peak = Math.max(.01, ...source.bins, ...(reference?.bins ?? []));
     function plot(bins, color) {
       const step = width / bins.length;
       ctx.beginPath();
@@ -723,7 +718,7 @@
       ctx.fillStyle = fill;
       ctx.fill();
     }
-    if (reference.total) plot(reference.bins, zoneColors[2]);
+    if (reference?.total) plot(reference.bins, zoneColors[2]);
     if (source.total) plot(source.bins, '#9abaff');
     sections.slice(1, 3).forEach((x, index) => {
       ctx.strokeStyle = zoneColors[index === 0 ? 0 : 2];
@@ -739,9 +734,11 @@
   function render() {
     if (colorPopover.matches(':popover-open')) colorPopover.hidePopover();
     colorDetails.clear();
+    const sourceLabel = comparing ? '待调图' : '照片';
     const source = measure(photos.source);
-    const reference = measure(photos.reference);
-    for (const [id, label, result] of [['source', '待调图', source], ['reference', '参考图', reference]]) {
+    const reference = comparing ? measure(photos.reference) : null;
+    for (const [id, label, result] of [['source', sourceLabel, source], ['reference', '参考图', reference]]) {
+      if (!result) continue;
       result.zones.forEach((zone, i) => {
         if (!zone) return;
         colorDetails.set(id + '-' + i, {
@@ -751,9 +748,22 @@
         });
       });
     }
-    $('export').disabled = !photos.source;
-    $('tone-subtitle').textContent = photos.source?.region ? '待调图 · 选区' : '待调图 · 整图';
-    $('clear-region').hidden = !photoIds.some((id) => photos[id]?.region);
+    $('photos').classList.toggle('is-comparing', comparing);
+    $('photos-title').textContent = comparing ? '照片对照' : '照片预览';
+    $('source-label').textContent = sourceLabel;
+    const sourceButton = $('source').querySelector('.replace');
+    sourceButton.textContent = photos.source ? '更换' : '选择照片';
+    sourceButton.setAttribute('aria-label', photos.source ? '更换' + sourceLabel : '选择照片');
+    $('source').querySelector('canvas').setAttribute('aria-label', sourceLabel + '预览');
+    $('reference').hidden = !comparing;
+    $('toggle-comparison').disabled = !photos.source;
+    $('toggle-comparison').textContent = comparing ? '退出对比模式' : '进入对比模式';
+    $('distribution-source').hidden = !comparing;
+    $('compare-panel').hidden = !comparing;
+    $('hist-legend').hidden = !comparing;
+    $('histogram').setAttribute('aria-label', (comparing ? '待调图和参考图' : '照片') + '的 CIELAB 明度分布');
+    $('tone-subtitle').textContent = (comparing ? '待调图 · ' : '') + (photos.source?.region ? '选区' : '整图');
+    $('clear-region').hidden = !displayedPhotoIds().some((id) => photos[id]?.region);
     document.querySelectorAll('[data-mask]').forEach((button) => {
       button.setAttribute('aria-pressed', Number(button.dataset.mask) === mask);
     });
@@ -772,7 +782,7 @@
         '</strong><span class="mono">' + (zone ? fixed(zone.share * 100) + '%' : '—') + '</span></span>' + details +
         '</button>' + colorChip(zone, 'source-' + i, zoneNames[i] + '代表色', 'tone-chip') + '</div>';
     }).join('');
-    $('comparisons').innerHTML = source.zones.map((zone, i) => {
+    $('comparisons').innerHTML = comparing ? source.zones.map((zone, i) => {
       const target = reference.zones[i];
       const change = difference(zone, target);
       const values = change ? [signed(change.l), signed(change.a), signed(change.b)] : ['—', '—', '—'];
@@ -781,8 +791,8 @@
         '<span aria-hidden="true">→</span>' + colorChip(target, 'reference-' + i, '参考图 ' + zoneNames[i]) + '</span></td>' +
         values.map((value) => '<td><span class="mono">' + value + '</span></td>').join('') +
         '<td class="direction">' + adjustment(change) + '</td></tr>';
-    }).join('');
-    photoIds.forEach((id) => drawPhoto(id));
+    }).join('') : '';
+    displayedPhotoIds().forEach((id) => drawPhoto(id));
     drawHistogram(source, reference);
     renderDistribution(source);
     renderActiveView();
@@ -805,16 +815,14 @@
   }
 
   async function loadDemo() {
-    const versions = photoIds.map((id) => ++requests[id]);
+    const version = ++requests.source;
     try {
       const image = await loadImage('data:image/jpeg;base64,' + $('sample-data').textContent.trim());
-      if (requests.source === versions[0]) setPhoto('source', makePhoto(image, '多洛米蒂 · 原片.jpg'));
-      if (requests.reference === versions[1]) setPhoto('reference', makePhoto(image, '多洛米蒂 · 参考调色.jpg', true));
-      if (photoIds.every((id, i) => requests[id] === versions[i])) {
-        $('status').textContent = '内置样片 · 参考图为同一张照片的调色版本';
-      }
+      if (requests.source !== version) return;
+      setPhoto('source', makePhoto(image, '多洛米蒂 · 原片.jpg'));
+      $('status').textContent = '内置样片 · 多洛米蒂';
     } catch {
-      if (photoIds.every((id, i) => requests[id] === versions[i])) $('status').textContent = '样片读取失败，可导入本地照片。';
+      if (requests.source === version) $('status').textContent = '样片读取失败，可导入本地照片。';
     }
     render();
   }
@@ -1658,6 +1666,8 @@
   $('skin-guide').onchange = renderScopes;
 
   function renderActiveView() {
+    $('analysis-photo-control').hidden = view === 'overview' || !comparing;
+    if (!comparing) $('analysis-photo').value = 'source';
     if (view === 'inspect') { drawInspector(); renderSample(); }
     else if (view === 'palette') renderPalette();
     else if (view === 'scopes') renderScopes();
@@ -1671,7 +1681,6 @@
         item.setAttribute('aria-pressed', item === button);
         $('view-' + item.dataset.view).hidden = item !== button;
       });
-      $('analysis-photo-control').hidden = view === 'overview';
       renderActiveView();
       if (view === 'inspect' && event.detail > 0) inspectStage.focus({ preventScroll: true });
     };
@@ -1757,31 +1766,16 @@
     photoIds.forEach((id) => $(id).querySelector('canvas').classList.toggle('pickable', selectRegion));
   };
   $('clear-region').onclick = () => {
-    photoIds.forEach((id) => { if (photos[id]) photos[id].region = null; });
+    displayedPhotoIds().forEach((id) => { if (photos[id]) photos[id].region = null; });
     render();
   };
-  $('demo').onclick = loadDemo;
-  $('export').onclick = () => {
-    const report = { version: 2, space: 'sRGB / CIELAB D65', thresholds: [lower, upper], zones: zoneNames, pinnedSamples: pins };
-    photoIds.forEach((id) => {
-      const photo = photos[id];
-      if (!photo) return;
-      const result = measure(photo);
-      report[id] = { name: photo.name, originalSize: [photo.originalWidth, photo.originalHeight],
-        analysisSize: [photo.width, photo.height], region: photo.region, samples: result.total, zones: result.zones,
-        hueOccupancy: { chromaMinimum, chromaticPixels: result.chromatic, bins: hueNames.map((name, i) => ({ name, count: result.hues[i] })) },
-        nearBlack: result.black, nearWhite: result.white };
-    });
-    if (report.reference) {
-      report.deltas = report.source.zones.map((zone, i) => difference(zone, report.reference.zones[i]));
+  $('toggle-comparison').onclick = () => {
+    comparing = !comparing;
+    if (comparing) {
+      if (!photos.reference) setPhoto('reference', { ...photos.source });
+      if (view !== 'overview') document.querySelector('[data-view="overview"]').click();
     }
-    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'color-analysis.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    $('status').textContent = '已生成分析报告';
+    render();
   };
   render();
   loadDemo();
