@@ -64,7 +64,7 @@
           </div>
         </section>
         <section class="panel distribution-panel" aria-labelledby="distribution-title">
-          <div class="section-head"><h2 id="distribution-title">明度与色相占比</h2><span class="muted" id="distribution-source" hidden>待调图</span></div>
+          <div class="section-head"><h2 id="distribution-title">明度与色相占比</h2></div>
           <div class="distribution" id="distribution"></div>
         </section>
         <section class="panel compare-panel" id="compare-panel" aria-labelledby="compare-title" hidden>
@@ -157,10 +157,22 @@
         </div>
       </section>
       <div class="scope-grid">
-        <section class="panel" aria-labelledby="vector-title">
-          <div class="section-head"><h2 id="vector-title">矢量示波器</h2><span class="mono muted">Cb / Cr · 75% 色标</span></div>
-          <canvas class="scope-chart" id="vectorscope" width="560" height="560" aria-label="Cb／Cr 颜色密度和色标" role="img"></canvas>
-        </section>
+        <div class="column">
+          <section class="panel scope-photo" aria-labelledby="scope-photo-title">
+            <div class="section-head"><h2 id="scope-photo-title">照片预览</h2></div>
+            <div class="stage">
+              <canvas id="scope-preview" role="img" aria-label="当前分析照片" hidden></canvas>
+              <span id="scope-photo-empty" class="muted">等待图片</span>
+            </div>
+            <div id="scope-photo-meta" class="photo-foot" hidden>
+              <span id="scope-photo-name" class="file"></span><span id="scope-photo-size" class="mono size"></span>
+            </div>
+          </section>
+          <section class="panel" aria-labelledby="vector-title">
+            <div class="section-head"><h2 id="vector-title">矢量示波器</h2><span class="mono muted">Cb / Cr · 75% 色标</span></div>
+            <canvas class="scope-chart" id="vectorscope" width="560" height="560" aria-label="Cb／Cr 颜色密度和色标" role="img"></canvas>
+          </section>
+        </div>
         <div class="column">
           <section class="panel" aria-labelledby="wave-title"><div class="section-head"><h2 id="wave-title">亮度波形</h2><span class="mono muted">Rec.709 Y′ · 0–255</span></div><canvas class="scope-chart" id="waveform" width="540" height="205" role="img" aria-label="沿图像横坐标的亮度波形"></canvas></section>
           <section class="panel" aria-labelledby="parade-title"><div class="section-head"><h2 id="parade-title">RGB 分量波形</h2><span class="mono muted">R · G · B</span></div><canvas class="scope-chart" id="parade" width="540" height="205" role="img" aria-label="红绿蓝分量波形"></canvas></section>

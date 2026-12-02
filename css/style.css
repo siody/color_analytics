@@ -109,7 +109,10 @@ select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
 .viewbar > .tools { padding-bottom: 5px; }
 .distribution { padding: 10px 14px 14px; display: grid; gap: 8px; }
-.distribution h3 { font-size: 12px; font-weight: 600; margin: 4px 0 0; color: var(--muted); }
+.distribution-group { display: grid; gap: 8px; }
+.distribution-group + .distribution-group { border-top: 1px solid var(--line); padding-top: 12px; }
+.distribution-photo-title { font-size: 13px; font-weight: 650; margin: 0; }
+.distribution-metric-title { font-size: 12px; font-weight: 600; margin: 4px 0 0; color: var(--muted); }
 .stacked { display: flex; min-height: 13px; border-radius: 4px; overflow: hidden; background: #28374b; }
 .stacked > span { min-width: 0; }
 .stacked > button { min-width: 0; flex-shrink: 0; padding: 0; border: 0; }
@@ -176,10 +179,12 @@ select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .gain input { width: min(25vw, 125px); }
 .scope-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-md); align-items: start; }
 .scope-grid .section-head { min-height: 48px; }
+.scope-photo .stage { aspect-ratio: 16 / 9; }
 .scope-chart { display: block; width: calc(100% - 22px); margin: 10px 11px 11px; max-height: 420px; object-fit: contain; background: #070b12; border-radius: 6px; }
-#vectorscope { width: min(calc(100% - 22px), 590px); max-height: none; margin-inline: auto; }
+#vectorscope { width: min(72%, 350px); margin-inline: auto; }
 @media (max-width: 810px) {
   .inspector, .scope-grid { grid-template-columns: minmax(0, 1fr); }
+  #vectorscope { width: min(calc(100% - 22px), 350px); }
 }
 @media (max-width: 1060px) {
   .workspace { grid-template-columns: minmax(0, 1.45fr) minmax(310px, 1fr); gap: 12px; }

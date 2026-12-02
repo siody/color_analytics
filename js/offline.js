@@ -363,23 +363,24 @@ function stacked(parts) {
   }).join('') + '</div>';
 }
 
-function renderDistribution(result) {
-  const panel = $('distribution');
+function renderDistributionGroup(result, photoId, label = '') {
+  const heading = label ? '<h3 class="distribution-photo-title">' + label + '</h3>' : '';
+  const group = '<div class="distribution-group">' + heading;
   if (!result.total) {
-    panel.textContent = '当前范围无有效像素。';
-    return;
+    return group + '<p>当前范围无有效像素。</p></div>';
   }
+  const photo = photos[photoId];
   const grayColors = ['#526176', '#8897a9', '#d3dfec'];
   const tones = zoneNames.map((name, i) => ({
-    name, color: grayColors[i], share: result.zones[i]?.share || 0, detailKey: result.zones[i] ? 'source-' + i : null
+    name, color: grayColors[i], share: result.zones[i]?.share || 0, detailKey: result.zones[i] ? photoId + '-' + i : null
   }));
   const hues = result.hues.map((count, i) => {
     const name = hueNames[i];
     const share = count ? count / result.chromatic : 0;
-    const detailKey = 'hue-' + i;
+    const detailKey = photoId + '-hue-' + i;
     if (count) {
       colorDetails.set(detailKey, {
-        title: '色相占比 · ' + name, photo: photos.source.name, scope: photos.source.region ? '选区' : '整图',
+        title: '色相占比 · ' + name, photo: photo.name, scope: photo.region ? '选区' : '整图',
         share, count, denominator: '有色像素', lab: result.hueAverages[i]
       });
     }
@@ -391,11 +392,19 @@ function renderDistribution(result) {
     const mark = '<i class="dot" style="background:' + color + '"></i>' + label;
     return detailKey ? '<button type="button"' + detailAttributes(detailKey, label) + '>' + mark + '</button>' : '<span>' + mark + '</span>';
   }).join('') + '</div>';
-  panel.innerHTML = '<h3>三段明度占比 · L* ' + lower + ' / ' + upper + '</h3>' + stacked(tones) + legend(tones) +
-    '<h3>色相占比 · 仅计 C* ≥ ' + chromaMinimum + ' 的像素</h3>' +
+  const tag = label ? 'h4' : 'h3';
+  const title = '<' + tag + ' class="distribution-metric-title">';
+  return group + title + '三段明度占比 · L* ' + lower + ' / ' + upper + '</' + tag + '>' + stacked(tones) + legend(tones) +
+    title + '色相占比 · 仅计 C* ≥ ' + chromaMinimum + ' 的像素</' + tag + '>' +
     (byShare.length ? stacked(hues) + legend(byShare) : '<p>当前范围无足够色度的像素。</p>') +
     '<p class="notes">有色像素 ' + fixed(result.chromatic / result.total * 100) + '% · 近黑 ' +
-    fixed(result.black / result.total * 100) + '% · 近白 ' + fixed(result.white / result.total * 100) + '%</p>';
+    fixed(result.black / result.total * 100) + '% · 近白 ' + fixed(result.white / result.total * 100) + '%</p></div>';
+}
+
+function renderDistribution(source, reference) {
+  const sourceGroup = renderDistributionGroup(source, 'source', reference ? '待调图' : '');
+  const referenceGroup = reference ? renderDistributionGroup(reference, 'reference', '参考图') : '';
+  $('distribution').innerHTML = sourceGroup + referenceGroup;
 }
 
 function direction(a, b) {
@@ -528,7 +537,6 @@ function render() {
   $('reference').hidden = !comparing;
   $('toggle-comparison').disabled = !photos.source;
   $('toggle-comparison').textContent = comparing ? '退出对比模式' : '进入对比模式';
-  $('distribution-source').hidden = !comparing;
   $('compare-panel').hidden = !comparing;
   $('hist-legend').hidden = !comparing;
   $('histogram').setAttribute('aria-label', (comparing ? '待调图和参考图' : '照片') + '的 CIELAB 明度分布');
@@ -564,7 +572,7 @@ function render() {
   }).join('') : '';
   displayedPhotoIds().forEach((id) => drawPhoto(id));
   drawHistogram(source, reference);
-  renderDistribution(source);
+  renderDistribution(source, reference);
   renderActiveView();
 }
 
@@ -1128,6 +1136,20 @@ $('palette-colors').onclick = (event) => {
 
 let scopeCache;
 
+function drawScopePreview(photo) {
+  const canvas = $('scope-preview');
+  canvas.hidden = !photo;
+  $('scope-photo-meta').hidden = !photo;
+  $('scope-photo-empty').hidden = !!photo;
+  if (!photo) return;
+  canvas.width = photo.width;
+  canvas.height = photo.height;
+  canvas.getContext('2d').putImageData(photo.pixels, 0, 0);
+  const name = $('scope-photo-name');
+  name.textContent = name.title = photo.name;
+  $('scope-photo-size').textContent = photo.originalWidth + ' × ' + photo.originalHeight;
+}
+
 function drawVector(values, gain) {
   const ctx = $('vectorscope').getContext('2d');
   const size = ctx.canvas.width, center = size / 2, radius = center - 33;
@@ -1252,6 +1274,7 @@ function renderScopes() {
   const photo = activePhoto();
   const zone = Number($('scope-zone').value);
   const key = zone === -1 ? '-1' : [zone, lower, upper].join('/');
+  if (scopeCache?.photo !== photo) drawScopePreview(photo);
   if (!scopeCache || scopeCache.photo !== photo || scopeCache.region !== photo?.region || scopeCache.key !== key) {
     scopeCache = { photo, region: photo?.region, key, result: readScopes(photo, zone, lower, upper) };
   }
