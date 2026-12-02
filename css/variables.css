@@ -1,0 +1,19 @@
+:root {
+  --bg: #0b1018;
+  --panel: #121b28;
+  --inset: #0e1520;
+  --line: #263446;
+  --text: #edf2f9;
+  --muted: #a4b0c2;
+  --dim: #8191a8;
+  --blue: #9abaff;
+  --shadow: #9e9bf6;
+  --middle: #64cdbc;
+  --light: #f2bf82;
+  --mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
+  --font-body: "Geist", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  --font-size-base: 14px;
+  --radius-control: 7px;
+  --radius-panel: 12px;
+  --space-md: 14px;
+}
