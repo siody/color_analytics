@@ -33,30 +33,11 @@
     </div>
     <div class="workspace" id="view-overview">
       <section class="panel photos-panel" aria-labelledby="photos-title">
-          <div class="section-head">
-            <h2 id="photos-title">照片预览</h2>
-            <div class="segmented" id="mask-controls" aria-label="明度遮罩">
-              <button data-mask="-1" aria-pressed="true">整图</button><button data-mask="0" aria-pressed="false">阴影</button><button data-mask="1" aria-pressed="false">中间调</button><button data-mask="2" aria-pressed="false">高光</button>
-            </div>
-          </div>
-          <div class="photos" id="photos">
-            <figure class="photo" id="source">
-              <div class="photo-head"><span class="tone-name"><i class="dot source-dot"></i><span id="source-label">照片</span></span><button class="button small ghost replace" aria-label="选择照片">选择照片</button></div>
-              <div class="stage"><canvas aria-label="照片预览" role="img" hidden></canvas><span class="drop-message">拖放图片到这里</span></div>
-              <figcaption class="photo-foot"><span class="file">等待图片</span><span class="mono size"></span></figcaption>
-              <input class="file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-            </figure>
-            <figure class="photo" id="reference" hidden>
-              <div class="photo-head"><span class="tone-name"><i class="dot reference-dot"></i>参考图</span><button class="button small ghost replace" aria-label="更换参考图">更换</button></div>
-              <div class="stage"><canvas aria-label="参考图预览" role="img" hidden></canvas><span class="drop-message">拖放图片到这里</span></div>
-              <figcaption class="photo-foot"><span class="file">等待图片</span><span class="mono size"></span></figcaption>
-              <input class="file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-            </figure>
-          </div>
+        <div class="section-head">
+          <h2 id="photos-title">照片预览</h2>
           <div class="photo-tools">
-            <div class="photo-feedback">
-              <p id="status" class="is-loading" role="status">正在载入内置样片…</p>
-              <p id="scope-message">可拖放 JPEG、PNG 或 WebP 更换照片</p>
+            <div class="segmented" id="mask-controls" role="group" aria-label="明度遮罩">
+              <button data-mask="-1" aria-pressed="true">整图</button><button data-mask="0" aria-pressed="false">阴影</button><button data-mask="1" aria-pressed="false">中间调</button><button data-mask="2" aria-pressed="false">高光</button>
             </div>
             <div class="control-row">
               <button class="button small" id="select-region" aria-pressed="false">框选区域</button>
@@ -64,6 +45,25 @@
               <button class="button small ghost" id="clear-color-location" hidden>清除颜色定位</button>
             </div>
           </div>
+        </div>
+        <div class="photos" id="photos">
+          <figure class="photo" id="source">
+            <div class="photo-head"><span class="tone-name"><i class="dot source-dot"></i><span id="source-label">照片</span></span><button class="button small ghost replace" aria-label="选择照片">选择照片</button></div>
+            <input class="file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            <div class="stage"><canvas aria-label="照片预览" role="img" hidden></canvas><span class="drop-message">拖放图片到这里</span></div>
+            <figcaption class="photo-foot"><span class="file">等待图片</span><span class="mono size"></span></figcaption>
+          </figure>
+          <figure class="photo" id="reference" hidden>
+            <div class="photo-head"><span class="tone-name"><i class="dot reference-dot"></i>参考图</span><button class="button small ghost replace" aria-label="更换参考图">更换</button></div>
+            <input class="file-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            <div class="stage"><canvas aria-label="参考图预览" role="img" hidden></canvas><span class="drop-message">拖放图片到这里</span></div>
+            <figcaption class="photo-foot"><span class="file">等待图片</span><span class="mono size"></span></figcaption>
+          </figure>
+        </div>
+        <div class="photo-feedback">
+          <p id="status" class="is-loading" role="status">正在载入内置样片…</p>
+          <p id="scope-message">可拖放 JPEG、PNG 或 WebP 更换照片</p>
+        </div>
       </section>
       <div class="column analysis-column">
         <section class="panel hist-panel" aria-labelledby="hist-title">
@@ -170,7 +170,7 @@
       <section class="panel scope-controls" aria-label="示波器设置">
         <div class="tools">
           <label>范围 <select id="scope-zone"><option value="-1">整图</option><option value="0">阴影</option><option value="1">中间调</option><option value="2">高光</option></select></label>
-          <label class="gain">信号亮度 <input id="scope-gain" type="range" min="0.5" max="2.5" step="0.1" value="1.4"></label><output id="scope-gain-value" class="mono" for="scope-gain">1.4×</output>
+          <div class="gain"><label for="scope-gain">信号亮度</label><input id="scope-gain" type="range" min="0.5" max="2.5" step="0.1" value="1.4"><output id="scope-gain-value" class="mono" for="scope-gain">1.4×</output></div>
           <label><input type="checkbox" id="skin-guide" checked> 肤色参考线</label>
         </div>
       </section>
