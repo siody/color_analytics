@@ -1,19 +1,26 @@
 :root {
-  --bg: #0b1018;
-  --panel: #121b28;
-  --inset: #0e1520;
-  --line: #263446;
-  --text: #edf2f9;
-  --muted: #a4b0c2;
-  --dim: #8191a8;
-  --blue: #9abaff;
+  --ink: #211f1c;
+  --paper: #f5f2e9;
+  --blue: #1649a8;
+  --yellow: #d9a51c;
+  --red: #b32931;
+  --bg: #efebe2;
+  --line: #d0cabe;
+  --rule: #393630;
+  --chart-grid: #d0cabe;
+  --text: var(--ink);
+  --muted: #57524a;
+  --dim: #665f55;
+  --focus: var(--blue);
   --shadow: #9e9bf6;
   --middle: #64cdbc;
   --light: #f2bf82;
+  --palette-shadow: #000000;
+  --palette-middle: #808080;
+  --palette-light: #ffffff;
   --mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
   --font-body: "Geist", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
-  --font-size-base: 14px;
-  --radius-control: 7px;
-  --radius-panel: 12px;
-  --space-md: 14px;
+  --font-size-base: 13px;
+  --group-gap: clamp(16px, 1.9vw, 28px);
+  --group-padding: clamp(10px, 1.25vw, 16px);
 }

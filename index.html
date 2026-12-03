@@ -3,25 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <title>照片调色分析</title>
+  <meta name="color-scheme" content="light">
+  <title>CA · Color Analytics</title>
   <link rel="stylesheet" href="./css/variables.css">
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="top-inner">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>色调工作台</div>
+      <div class="brand"><span class="brand-mark" aria-hidden="true">CA</span>Color Analytics</div>
       <span class="local">本地处理</span>
     </div>
   </header>
   <main>
     <div class="heading-row">
-      <div>
-        <h1>照片调色分析</h1>
-        <p class="subtitle muted" data-content="summary"></p>
-      </div>
-      <button id="toggle-comparison" class="button" disabled>进入对比模式</button>
+      <h1>照片调色分析</h1>
     </div>
     <div class="viewbar">
       <nav aria-label="分析工具">
@@ -30,11 +26,13 @@
         <button data-view="palette" aria-pressed="false">明暗调色板</button>
         <button data-view="scopes" aria-pressed="false">示波器</button>
       </nav>
-      <label class="tools" id="analysis-photo-control" hidden>分析照片 <select id="analysis-photo"><option value="source">待调图</option><option value="reference">参考图</option></select></label>
+      <div class="view-actions">
+        <label class="tools" id="analysis-photo-control" hidden>分析照片 <select id="analysis-photo"><option value="source">待调图</option><option value="reference">参考图</option></select></label>
+        <button id="toggle-comparison" class="button primary" disabled>进入对比模式</button>
+      </div>
     </div>
     <div class="workspace" id="view-overview">
-      <div class="column left">
-        <section class="panel photos-panel" aria-labelledby="photos-title">
+      <section class="panel photos-panel" aria-labelledby="photos-title">
           <div class="section-head">
             <h2 id="photos-title">照片预览</h2>
             <div class="segmented" id="mask-controls" aria-label="明度遮罩">
@@ -56,34 +54,27 @@
             </figure>
           </div>
           <div class="photo-tools">
-            <p id="scope-message">可拖放 JPEG、PNG 或 WebP 更换照片</p>
+            <div class="photo-feedback">
+              <p id="status" class="is-loading" role="status">正在载入内置样片…</p>
+              <p id="scope-message">可拖放 JPEG、PNG 或 WebP 更换照片</p>
+            </div>
             <div class="control-row">
               <button class="button small" id="select-region" aria-pressed="false">框选区域</button>
               <button class="button small ghost" id="clear-region" hidden>清除选区</button>
+              <button class="button small ghost" id="clear-color-location" hidden>清除颜色定位</button>
             </div>
           </div>
-        </section>
-        <section class="panel distribution-panel" aria-labelledby="distribution-title">
-          <div class="section-head"><h2 id="distribution-title">明度与色相占比</h2></div>
-          <div class="distribution" id="distribution"></div>
-        </section>
-        <section class="panel compare-panel" id="compare-panel" aria-labelledby="compare-title" hidden>
-          <div class="section-head"><h2 id="compare-title">逐段对照</h2><span class="muted">参考图 − 待调图</span></div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th scope="col">明度区间</th><th scope="col">代表色</th><th class="mono" scope="col">ΔL*</th><th class="mono" scope="col">Δa*</th><th class="mono" scope="col">Δb*</th><th scope="col">建议方向</th></tr></thead>
-              <tbody id="comparisons"></tbody>
-            </table>
-          </div>
-          <p class="note" data-content="comparisonNote"></p>
-        </section>
-      </div>
-      <div class="column right">
+      </section>
+      <div class="column analysis-column">
         <section class="panel hist-panel" aria-labelledby="hist-title">
           <div class="section-head"><h2 id="hist-title">明度分布</h2><button id="reset" class="button small ghost">重置阈值</button></div>
           <div class="hist-body">
             <div class="hist-legend" id="hist-legend" hidden><span><i></i>待调图</span><span><i class="ref-line"></i>参考图</span></div>
-            <canvas id="histogram" width="440" height="100" role="img" aria-label="照片的 CIELAB 明度分布"></canvas>
+            <div class="histogram-plot" id="histogram-plot">
+              <canvas id="histogram" width="440" height="120" role="img" aria-label="照片的 CIELAB 明度分布"></canvas>
+              <span class="threshold-handle" data-threshold="lower" aria-hidden="true"></span>
+              <span class="threshold-handle" data-threshold="upper" aria-hidden="true"></span>
+            </div>
             <div class="hist-axis"><span>0</span><span>25</span><span>50</span><span>75</span><span>100 L*</span></div>
             <label class="threshold" for="lower"><span>阴影／中间调</span><input id="lower" type="range" min="1" max="99" value="33"><output id="lower-value" class="mono">33</output></label>
             <label class="threshold" for="upper"><span>中间调／高光</span><input id="upper" type="range" min="1" max="99" value="66"><output id="upper-value" class="mono">66</output></label>
@@ -92,6 +83,22 @@
         <section class="panel tones-panel" aria-labelledby="tone-title">
           <div class="section-head"><h2 id="tone-title">三段偏色</h2><span class="muted" id="tone-subtitle">整图</span></div>
           <div id="tones" class="tones"></div>
+        </section>
+      </div>
+      <div class="column results-column">
+        <section class="panel compare-panel" id="compare-panel" aria-labelledby="compare-title" hidden>
+          <div class="section-head"><h2 id="compare-title">逐段对照</h2><span class="muted">参考图 − 待调图</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">明度区间</th><th scope="col">代表色</th><th class="mono numeric delta-lightness" scope="col">ΔL*</th><th class="mono numeric" scope="col">Δa*</th><th class="mono numeric" scope="col">Δb*</th><th scope="col">建议方向</th></tr></thead>
+              <tbody id="comparisons"></tbody>
+            </table>
+          </div>
+          <p class="note" data-content="comparisonNote"></p>
+        </section>
+        <section class="panel distribution-panel" aria-labelledby="distribution-title">
+          <div class="section-head"><h2 id="distribution-title">明度与色相占比</h2></div>
+          <div class="distribution" id="distribution"></div>
         </section>
       </div>
     </div>
@@ -116,7 +123,7 @@
           <div class="sample-body">
             <p id="sample-empty" class="muted">点击照片查看具体颜色和所属明度区间。</p>
             <div id="sample-reading" aria-live="polite" hidden></div>
-            <div class="tools" id="sample-actions" hidden><button id="pin" class="button small">固定样本</button><button id="copy-color" class="button small ghost">复制 HEX</button></div>
+            <div class="tools" id="sample-actions" hidden><button id="pin" class="button small">固定样本</button><button id="copy-color" class="button small ghost">复制 HEX</button><span id="sample-copy-feedback" role="status"></span></div>
           </div>
         </section>
         <section class="panel" aria-labelledby="history-title">
@@ -141,9 +148,21 @@
         </div>
       </div>
       <div class="palette-body">
-        <div id="palette-bands" class="palette-bands"></div>
-        <div class="palette-stage"><canvas id="palette-preview" aria-label="调色板颜色在照片中的位置" role="img"></canvas></div>
-        <p class="muted" id="palette-status">悬停或点击色块可在照片上定位。</p>
+        <div class="palette-workspace">
+          <section class="panel palette-photo" aria-labelledby="palette-photo-title">
+            <div class="section-head"><h3 id="palette-photo-title">照片定位</h3><span id="palette-photo-name" class="muted"></span></div>
+            <div class="palette-stage"><canvas id="palette-preview" aria-label="调色板颜色在照片中的位置" role="img"></canvas></div>
+            <p class="palette-readout" id="palette-status" role="status"></p>
+          </section>
+          <figure class="panel palette-figure">
+            <figcaption class="section-head"><strong>明暗构成</strong><span class="muted">内环明度 · 外环实测颜色</span></figcaption>
+            <div class="palette-dial">
+              <svg id="palette-rings" viewBox="0 0 320 320" aria-hidden="true"></svg>
+              <div class="palette-center" aria-hidden="true"><strong id="palette-center-name"></strong><span id="palette-center-count" class="mono"></span></div>
+            </div>
+            <div id="palette-bands" class="palette-bands" role="group" aria-label="按明度聚焦"></div>
+          </figure>
+        </div>
         <div class="palette-grid" id="palette-colors"></div>
       </div>
     </section>
@@ -153,28 +172,27 @@
           <label>范围 <select id="scope-zone"><option value="-1">整图</option><option value="0">阴影</option><option value="1">中间调</option><option value="2">高光</option></select></label>
           <label class="gain">信号亮度 <input id="scope-gain" type="range" min="0.5" max="2.5" step="0.1" value="1.4"></label><output id="scope-gain-value" class="mono" for="scope-gain">1.4×</output>
           <label><input type="checkbox" id="skin-guide" checked> 肤色参考线</label>
-          <span id="scope-count" class="mono"></span>
         </div>
       </section>
       <div class="scope-grid">
-        <div class="column">
           <section class="panel scope-photo" aria-labelledby="scope-photo-title">
-            <div class="section-head"><h2 id="scope-photo-title">照片预览</h2></div>
+            <div class="section-head"><h2 id="scope-photo-title">照片预览</h2><span id="scope-photo-range"></span></div>
             <div class="stage">
               <canvas id="scope-preview" role="img" aria-label="当前分析照片" hidden></canvas>
               <span id="scope-photo-empty" class="muted">等待图片</span>
             </div>
-            <div id="scope-photo-meta" class="photo-foot" hidden>
-              <span id="scope-photo-name" class="file"></span><span id="scope-photo-size" class="mono size"></span>
-            </div>
+            <dl id="scope-photo-meta" class="scope-photo-meta" hidden>
+              <div><dt>文件</dt><dd id="scope-photo-name"></dd></div>
+              <div><dt>原始尺寸</dt><dd id="scope-photo-size" class="mono numeric"></dd></div>
+              <div><dt>有效像素</dt><dd id="scope-count" class="mono numeric"></dd></div>
+            </dl>
           </section>
-          <section class="panel" aria-labelledby="vector-title">
+          <section class="panel scope-vector" aria-labelledby="vector-title">
             <div class="section-head"><h2 id="vector-title">矢量示波器</h2><span class="mono muted">Cb / Cr · 75% 色标</span></div>
-            <canvas class="scope-chart" id="vectorscope" width="560" height="560" aria-label="Cb／Cr 颜色密度和色标" role="img"></canvas>
+            <canvas class="scope-chart" id="vectorscope" width="560" height="560" aria-label="Cb／Cr 颜色密度、六个 75% 色标及外围参考色环" role="img"></canvas>
           </section>
-        </div>
-        <div class="column">
-          <section class="panel" aria-labelledby="wave-title"><div class="section-head"><h2 id="wave-title">亮度波形</h2><span class="mono muted">Rec.709 Y′ · 0–255</span></div><canvas class="scope-chart" id="waveform" width="540" height="205" role="img" aria-label="沿图像横坐标的亮度波形"></canvas></section>
+          <section class="panel scope-wave" aria-labelledby="wave-title"><div class="section-head"><h2 id="wave-title">亮度波形</h2><span class="mono muted">Rec.709 Y′ · 0–255</span></div><canvas class="scope-chart" id="waveform" width="540" height="205" role="img" aria-label="沿图像横坐标的亮度波形"></canvas></section>
+        <div class="column scope-rgb">
           <section class="panel" aria-labelledby="parade-title"><div class="section-head"><h2 id="parade-title">RGB 分量波形</h2><span class="mono muted">R · G · B</span></div><canvas class="scope-chart" id="parade" width="540" height="205" role="img" aria-label="红绿蓝分量波形"></canvas></section>
           <section class="panel" aria-labelledby="rgb-hist-title"><div class="section-head"><h2 id="rgb-hist-title">RGB 直方图</h2><span class="mono muted">0–255</span></div><canvas class="scope-chart" id="rgb-histogram" width="540" height="180" role="img" aria-label="红绿蓝通道直方图"></canvas></section>
         </div>
@@ -187,11 +205,10 @@
       </div>
       <div class="sample-body">
         <div id="color-detail-reading"></div>
-        <div class="tools"><button id="color-detail-copy" class="button small ghost">复制 HEX</button><span id="color-detail-feedback" role="status"></span></div>
+        <div class="tools"><button id="color-detail-locate" class="button small primary">在照片定位</button><button id="color-detail-copy" class="button small ghost">复制 HEX</button><span id="color-detail-feedback" role="status"></span></div>
       </div>
     </div>
     <footer>
-      <span id="status" role="status">正在载入内置样片…</span>
       <span><span class="mono">sRGB · CIELAB D65</span>　·　<a href="https://unsplash.com/photos/a-landscape-with-mountains-in-the-back-D9d94bDSeAM">样片摄影 Omran Takie</a></span>
     </footer>
   </main>

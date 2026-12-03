@@ -1,5 +1,5 @@
 import { analysisBounds, difference, measure, zoneFor, zoneNames } from './analysis.js';
-import { chromaMinimum, colorHex, colorReading, describeColor, hueNames, labFromRgb, readSample, rgbFromLab } from './color.js';
+import { chromaMinimum, colorHex, colorReading, describeColor, hueBucket, hueFromRgb, hueNames, labFromRgb, readSample, rgbFromLab } from './color.js';
 import { buildPalette, paletteBin } from './palette.js';
 import { demoUrl, readContent } from './resources.js';
 import { densityRange, readScopes, scopeHeight, scopeWidth, signal, vectorBins } from './scopes.js';
@@ -7,7 +7,8 @@ import { clamp, fixed, signed } from './utils.js';
 
 const $ = (id) => document.getElementById(id);
 const theme = getComputedStyle(document.documentElement);
-const zoneColors = ['--shadow', '--middle', '--light'].map((name) => theme.getPropertyValue(name).trim());
+const themeColor = (name) => theme.getPropertyValue(name).trim();
+const zoneColors = ['--shadow', '--middle', '--light'].map(themeColor);
 const photoIds = ['source', 'reference'];
 const photos = {};
 const requests = { source: 0, reference: 0 };
@@ -51,6 +52,7 @@ function makePhoto(image, name) {
 }
 
 const colorDetails = new Map();
+let locatedColor = null;
 
 function detailAttributes(key, name) {
   return ' data-color-detail="' + key + '" popovertarget="color-detail" aria-haspopup="dialog" aria-expanded="false" aria-label="' + name + '，查看颜色详情"';
@@ -77,9 +79,9 @@ function renderDistributionGroup(result, photoId, label = '') {
     return group + '<p>当前范围无有效像素。</p></div>';
   }
   const photo = photos[photoId];
-  const grayColors = ['#526176', '#8897a9', '#d3dfec'];
-  const tones = zoneNames.map((name, i) => ({
-    name, color: grayColors[i], share: result.zones[i]?.share || 0, detailKey: result.zones[i] ? photoId + '-' + i : null
+  const tones = result.zones.map((zone, i) => ({
+    name: zoneNames[i], color: zone?.color ?? themeColor('--chart-grid'),
+    share: zone?.share ?? 0, detailKey: zone ? photoId + '-' + i : null
   }));
   const hues = result.hues.map((count, i) => {
     const name = hueNames[i];
@@ -88,7 +90,7 @@ function renderDistributionGroup(result, photoId, label = '') {
     if (count) {
       colorDetails.set(detailKey, {
         title: '色相占比 · ' + name, photo: photo.name, scope: photo.region ? '选区' : '整图',
-        share, count, denominator: '有色像素', lab: result.hueAverages[i]
+        photoId, hue: i, share, count, denominator: '有色像素', lab: result.hueAverages[i]
       });
     }
     return { name, color: 'hsl(' + i * 30 + ' 71% 57%)', share, detailKey };
@@ -135,25 +137,33 @@ function drawPhoto(id, region) {
   if (!photo) return;
   const canvas = root.querySelector('canvas');
   canvas.hidden = false;
+  const box = region || photo.region;
+  const detail = locatedColor?.photoId === id ? locatedColor : null;
+  paintAnalysisPhoto(canvas, photo, box, detail?.zone ?? (detail ? -1 : mask), detail?.hue);
+}
+
+function paintAnalysisPhoto(canvas, photo, box, zone, hue, shadeSelection = false) {
   if (canvas.width !== photo.width || canvas.height !== photo.height) {
     canvas.width = photo.width;
     canvas.height = photo.height;
   }
   const ctx = canvas.getContext('2d');
-  const box = region || photo.region;
   let displayed = photo.pixels;
-  if (mask !== -1) {
+  if (zone !== -1 || hue !== undefined || (shadeSelection && box)) {
     displayed = new ImageData(new Uint8ClampedArray(photo.pixels.data), photo.width, photo.height);
-    for (let i = 0; i < displayed.data.length; i += 4) {
-      if (displayed.data[i + 3] !== 255) continue;
-      if (zoneFor(photo.labs[i], lower, upper) === mask) {
-        const x = (i / 4) % photo.width;
-        const y = Math.floor(i / 4 / photo.width);
-        if (!box || (x >= box.left && x < box.right && y >= box.top && y < box.bottom)) continue;
+    const { data } = displayed;
+    for (let y = 0, i = 0; y < photo.height; y++) {
+      for (let x = 0; x < photo.width; x++, i += 4) {
+        if (data[i + 3] === 0) continue;
+        const inBounds = !box || (x >= box.left && x < box.right && y >= box.top && y < box.bottom);
+        const inZone = zone === -1 || zoneFor(photo.labs[i], lower, upper) === zone;
+        const inHue = hue === undefined || (photo.labs[i + 3] >= chromaMinimum &&
+          hueBucket(hueFromRgb(data[i], data[i + 1], data[i + 2])) === hue);
+        if (data[i + 3] === 255 && inBounds && inZone && inHue) continue;
+        data[i] *= .26;
+        data[i + 1] *= .26;
+        data[i + 2] *= .26;
       }
-      displayed.data[i] *= .26;
-      displayed.data[i + 1] *= .26;
-      displayed.data[i + 2] *= .26;
     }
   }
   ctx.putImageData(displayed, 0, 0);
@@ -162,10 +172,11 @@ function drawPhoto(id, region) {
     ctx.strokeStyle = '#101722';
     ctx.lineWidth = 4;
     ctx.strokeRect(box.left, box.top, box.right - box.left, box.bottom - box.top);
-    ctx.strokeStyle = '#dae7ff';
+    ctx.strokeStyle = themeColor('--paper');
     ctx.lineWidth = 2;
     ctx.setLineDash([7, 5]);
     ctx.strokeRect(box.left, box.top, box.right - box.left, box.bottom - box.top);
+    ctx.setLineDash([]);
   }
 }
 
@@ -175,20 +186,21 @@ function drawHistogram(source, reference) {
   const { width, height } = canvas;
   ctx.clearRect(0, 0, width, height);
   const sections = [0, lower, upper, 100].map((v) => v * width / 100);
-  for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = zoneColors[i] + '11';
-    ctx.fillRect(sections[i], 0, sections[i + 1] - sections[i], height);
-  }
-  ctx.strokeStyle = '#29384b';
+  ctx.strokeStyle = themeColor('--chart-grid');
   ctx.lineWidth = 1;
+  ctx.beginPath();
   for (let y = 1; y < height; y += 24) {
-    ctx.beginPath();
     ctx.moveTo(0, y + .5);
     ctx.lineTo(width, y + .5);
-    ctx.stroke();
   }
+  for (const fraction of [.25, .5, .75]) {
+    const x = fraction * width;
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+  }
+  ctx.stroke();
   const peak = Math.max(.01, ...source.bins, ...(reference?.bins ?? []));
-  function plot(bins, color) {
+  function plot(bins, color, dash = []) {
     const step = width / bins.length;
     ctx.beginPath();
     ctx.moveTo(0, height);
@@ -196,18 +208,17 @@ function drawHistogram(source, reference) {
     ctx.lineTo(width, height);
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.5;
+    ctx.setLineDash(dash);
     ctx.stroke();
+    ctx.setLineDash([]);
     ctx.closePath();
-    const fill = ctx.createLinearGradient(0, 0, 0, height);
-    fill.addColorStop(0, color + '55');
-    fill.addColorStop(1, color + '14');
-    ctx.fillStyle = fill;
+    ctx.fillStyle = color + '38';
     ctx.fill();
   }
-  if (reference?.total) plot(reference.bins, zoneColors[2]);
-  if (source.total) plot(source.bins, '#9abaff');
-  sections.slice(1, 3).forEach((x, index) => {
-    ctx.strokeStyle = zoneColors[index === 0 ? 0 : 2];
+  if (source.total) plot(source.bins, themeColor('--ink'));
+  if (reference?.total) plot(reference.bins, themeColor('--dim'), [5, 3]);
+  sections.slice(1, 3).forEach((x) => {
+    ctx.strokeStyle = themeColor('--rule');
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.moveTo(x, 0);
@@ -219,6 +230,8 @@ function drawHistogram(source, reference) {
 
 function render() {
   if (colorPopover.matches(':popover-open')) colorPopover.hidePopover();
+  locatedColor = null;
+  $('clear-color-location').hidden = true;
   colorDetails.clear();
   const sourceLabel = comparing ? '待调图' : '照片';
   const source = measure(photos.source, lower, upper);
@@ -229,7 +242,7 @@ function render() {
       if (!zone) return;
       colorDetails.set(id + '-' + i, {
         title: label + ' · ' + zoneNames[i] + '代表色', photo: photos[id].name,
-        scope: photos[id].region ? '选区' : '整图', share: zone.share, count: zone.count,
+        scope: photos[id].region ? '选区' : '整图', photoId: id, zone: i, share: zone.share, count: zone.count,
         denominator: '有效像素', lab: [zone.l, zone.a, zone.b]
       });
     });
@@ -242,8 +255,10 @@ function render() {
   sourceButton.setAttribute('aria-label', photos.source ? '更换' + sourceLabel : '选择照片');
   $('source').querySelector('canvas').setAttribute('aria-label', sourceLabel + '预览');
   $('reference').hidden = !comparing;
-  $('toggle-comparison').disabled = !photos.source;
-  $('toggle-comparison').textContent = comparing ? '退出对比模式' : '进入对比模式';
+  const comparisonButton = $('toggle-comparison');
+  comparisonButton.disabled = !photos.source;
+  comparisonButton.classList.toggle('is-active', comparing);
+  comparisonButton.textContent = comparing ? '退出对比模式' : '进入对比模式';
   $('compare-panel').hidden = !comparing;
   $('hist-legend').hidden = !comparing;
   $('histogram').setAttribute('aria-label', (comparing ? '待调图和参考图' : '照片') + '的 CIELAB 明度分布');
@@ -255,12 +270,13 @@ function render() {
   $('tones').innerHTML = source.zones.map((zone, i) => {
     let details = '<span class="tone-desc">无样本</span>';
     if (zone) {
-      const warning = zone.count < 30 ? ' · 样本较少' :
-        zone.chroma > 4 && zone.strength < zone.chroma * .25 ? ' · 颜色可能相互抵消' : '';
-      details = '<span class="tone-values"><span>a* <b>' + signed(zone.a) + '</b></span>' +
-        '<span>b* <b>' + signed(zone.b) + '</b></span><span>色偏强度 <b>' + fixed(zone.strength) + '</b></span></span>' +
-        '<span class="tone-desc">' + direction(zone.a, zone.b) + warning + '</span>' +
-        '<span class="coverage"><i style="width:' + (zone.share * 100) + '%"></i></span>';
+      const warning = zone.count < 30 ? '样本较少' :
+        zone.chroma > 4 && zone.strength < zone.chroma * .25 ? '颜色可能相互抵消' : '';
+      details = '<span class="tone-values"><span><span class="metric-label">a*</span><b>' + signed(zone.a) + '</b></span>' +
+        '<span><span class="metric-label">b*</span><b>' + signed(zone.b) + '</b></span>' +
+        '<span><span class="metric-label">色偏强度</span><b>' + fixed(zone.strength) + '</b></span></span>' +
+        '<span class="tone-desc">' + direction(zone.a, zone.b) +
+        (warning ? '<span class="tone-warning">' + warning + '</span>' : '') + '</span>';
     }
     return '<div class="tone' + (mask === i ? ' is-selected' : '') + '"><button class="tone-toggle" data-tone="' + i +
       '" aria-pressed="' + (mask === i) + '"><span class="tone-meta"><strong>' + zoneNames[i] +
@@ -271,10 +287,14 @@ function render() {
     const target = reference.zones[i];
     const change = difference(zone, target);
     const values = change ? [signed(change.l), signed(change.a), signed(change.b)] : ['—', '—', '—'];
+    const lightnessDirection = change && values[0] !== '0.0'
+      ? '<span class="delta-arrow" aria-hidden="true">' + (change.l > 0 ? '▲' : '▼') + '</span>'
+      : '';
     return '<tr><th scope="row"><span class="tone-name"><i class="dot" style="background:' + zoneColors[i] + '"></i>' +
       zoneNames[i] + '</span></th><td><span class="swatches">' + colorChip(zone, 'source-' + i, '待调图 ' + zoneNames[i]) +
       '<span aria-hidden="true">→</span>' + colorChip(target, 'reference-' + i, '参考图 ' + zoneNames[i]) + '</span></td>' +
-      values.map((value) => '<td><span class="mono">' + value + '</span></td>').join('') +
+      values.map((value, axis) => '<td class="numeric' + (axis === 0 ? ' delta-lightness' : '') +
+        '"><span class="mono">' + value + '</span>' + (axis === 0 ? lightnessDirection : '') + '</td>').join('') +
       '<td class="direction">' + adjustment(change) + '</td></tr>';
   }).join('') : '';
   displayedPhotoIds().forEach((id) => drawPhoto(id));
@@ -286,6 +306,10 @@ function render() {
 function updateThresholds() {
   $('lower-value').textContent = $('lower').value = lower;
   $('upper-value').textContent = $('upper').value = upper;
+  const plot = $('histogram-plot');
+  plot.style.setProperty('--lower-position', lower + '%');
+  plot.style.setProperty('--upper-position', upper + '%');
+  plot.classList.toggle('thresholds-close', upper - lower < 10);
   cancelAnimationFrame(renderFrame);
   renderFrame = requestAnimationFrame(render);
 }
@@ -299,15 +323,22 @@ function setPhoto(id, photo) {
   root.querySelector('.drop-message').hidden = true;
 }
 
+function setStatus(message, state = '') {
+  const status = $('status');
+  status.textContent = message;
+  status.classList.toggle('has-error', state === 'error');
+  status.classList.toggle('is-loading', state === 'loading');
+}
+
 async function loadDemo() {
   const version = ++requests.source;
   try {
     const image = await loadImage(demoUrl);
     if (requests.source !== version) return;
     setPhoto('source', makePhoto(image, '多洛米蒂 · 原片.jpg'));
-    $('status').textContent = '内置样片 · 多洛米蒂';
+    setStatus('内置样片 · 多洛米蒂');
   } catch {
-    if (requests.source === version) $('status').textContent = '样片读取失败，可导入本地照片。';
+    if (requests.source === version) setStatus('样片读取失败，可导入本地照片。', 'error');
   }
   render();
 }
@@ -316,19 +347,20 @@ async function loadFile(id, file) {
   if (!file) return;
   const version = ++requests[id];
   if (!/\.(jpeg|jpg|png|webp)$/i.test(file.name)) {
-    $('status').textContent = '请选择 JPEG、PNG 或 WebP 照片。';
+    setStatus('请选择 JPEG、PNG 或 WebP 照片。', 'error');
     return;
   }
   const url = URL.createObjectURL(file);
-  $('status').textContent = '正在读取 ' + file.name + '…';
+  setStatus('正在读取 ' + file.name + '…', 'loading');
   try {
     const photo = makePhoto(await loadImage(url), file.name);
     if (requests[id] !== version) return;
     setPhoto(id, photo);
     render();
-    $('status').textContent = measure(photo, lower, upper).total ? '已读取 ' + file.name : '这张照片没有完全不透明的有效像素。';
+    if (measure(photo, lower, upper).total) setStatus('已读取 ' + file.name);
+    else setStatus('这张照片没有完全不透明的有效像素。', 'error');
   } catch {
-    if (requests[id] === version) $('status').textContent = '无法读取 ' + file.name + '，请检查文件。';
+    if (requests[id] === version) setStatus('无法读取 ' + file.name + '，请检查文件。', 'error');
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -437,7 +469,7 @@ function drawInspector() {
   ctx.scale(density, density);
   $('inspect-size').textContent = '';
   if (!photo) {
-    ctx.fillStyle = '#d3dfef';
+    ctx.fillStyle = themeColor('--muted');
     ctx.textAlign = 'center';
     ctx.font = '14px system-ui';
     ctx.fillText('请在总览中导入照片', width / 2, height / 2);
@@ -454,13 +486,18 @@ function drawInspector() {
     ctx.strokeStyle = '#081019';
     ctx.lineWidth = 3;
     ctx.strokeRect(x, y, w, h);
-    ctx.strokeStyle = '#f2f7ff';
+    ctx.strokeStyle = themeColor('--paper');
     ctx.lineWidth = 1;
     ctx.strokeRect(x, y, w, h);
     if (currentPoint?.point && !inspection.drag?.box) {
       const cx = left + (currentPoint.point.x + .5) * scale, cy = top + (currentPoint.point.y + .5) * scale;
       ctx.beginPath();
       ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+      ctx.strokeStyle = themeColor('--ink');
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.strokeStyle = themeColor('--paper');
+      ctx.lineWidth = 2;
       ctx.stroke();
     }
   }
@@ -481,8 +518,8 @@ function renderColorReading(container, sample, caption, extraFields = []) {
     ['HSL', 'hsl(' + Math.round(hue) % 360 + '°, ' + Math.round(saturation * 100) + '%, ' + Math.round(light * 100) + '%)']
   ];
   const fields = [
-    ['CIELAB', fixed(l) + ' / ' + signed(a) + ' / ' + signed(b)],
-    ['LCh', fixed(l) + ' / ' + fixed(chroma) + ' / ' + hueReadout],
+    ['L*', fixed(l), true], ['a*', signed(a), true], ['b*', signed(b), true],
+    ['LCh', fixed(l) + ' / ' + fixed(chroma) + ' / ' + hueReadout, true],
     ['明度区间', zoneNames[zoneFor(l, lower, upper)]],
     ...extraFields
   ];
@@ -493,9 +530,9 @@ function renderColorReading(container, sample, caption, extraFields = []) {
     '<div class="sample-values"><div class="sample-ramp" role="img" aria-label="由亮到暗的色阶，中央为当前色">' +
     ramp.map((color) => '<span style="background:' + color + '"></span>').join('') +
     '</div><dl class="sample-codes">' + codes.map(([label, value]) =>
-      '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>').join('') +
-    '</dl></div><dl class="metrics">' + fields.map(([label, value]) =>
-      '<dt>' + label + '</dt><dd>' + value + '</dd>').join('') + '</dl>';
+      '<div><dt>' + label + '</dt><dd class="numeric">' + value + '</dd></div>').join('') +
+    '</dl></div><dl class="metrics">' + fields.map(([label, value, isNumber]) =>
+      '<dt>' + label + '</dt><dd' + (isNumber ? ' class="numeric"' : '') + '>' + value + '</dd>').join('') + '</dl>';
   container.querySelector('.sample-source').textContent = caption;
 }
 
@@ -504,6 +541,7 @@ function renderSample(message = '') {
   $('sample-empty').hidden = Boolean(sample);
   $('sample-reading').hidden = $('sample-actions').hidden = !sample;
   $('sample-position').textContent = '';
+  $('sample-copy-feedback').textContent = '';
   if (sample) {
     const { point, count } = sample;
     const coordinates = Number.isInteger(point?.x) && Number.isInteger(point?.y) ? (point.x + 1) + ', ' + (point.y + 1) + ' · ' : '';
@@ -685,7 +723,7 @@ async function copyColorReading(reading, feedback) {
   }
 }
 
-$('copy-color').onclick = () => copyColorReading($('sample-reading'), $('status'));
+$('copy-color').onclick = () => copyColorReading($('sample-reading'), $('sample-copy-feedback'));
 
 const colorPopover = $('color-detail');
 const detailReading = $('color-detail-reading');
@@ -728,8 +766,8 @@ $('view-overview').addEventListener('click', (event) => {
   detailFeedback.textContent = '';
   const reading = colorReading(rgbFromLab(...detail.lab), detail.lab);
   renderColorReading(detailReading, reading, detail.photo + ' · ' + detail.scope, [
-    ['像素占比', fixed(detail.share * 100) + '% · ' + detail.denominator],
-    ['样本数', detail.count.toLocaleString('zh-CN') + ' px']
+    ['像素占比', fixed(detail.share * 100) + '% · ' + detail.denominator, true],
+    ['样本数', detail.count.toLocaleString('zh-CN') + ' px', true]
   ]);
   if (!open) colorPopover.showPopover({ source: button });
   positionColorDetail();
@@ -741,6 +779,24 @@ colorPopover.addEventListener('beforetoggle', (event) => {
   colorAnchor = null;
 });
 $('color-detail-copy').onclick = () => copyColorReading(detailReading, detailFeedback);
+$('color-detail-locate').onclick = () => {
+  const detail = colorDetails.get(colorAnchor?.dataset.colorDetail);
+  if (!detail) return;
+  const previous = locatedColor?.photoId;
+  locatedColor = detail;
+  colorPopover.hidePopover();
+  if (previous && previous !== detail.photoId) drawPhoto(previous);
+  drawPhoto(detail.photoId);
+  const clear = $('clear-color-location');
+  clear.hidden = false;
+  clear.setAttribute('aria-label', '清除颜色定位 · ' + detail.title);
+  $(detail.photoId).scrollIntoView({ block: 'nearest' });
+  clear.focus({ preventScroll: true });
+};
+$('clear-color-location').onclick = () => {
+  render();
+  $('select-region').focus({ preventScroll: true });
+};
 window.addEventListener('resize', positionColorDetail);
 window.addEventListener('scroll', positionColorDetail, { capture: true, passive: true });
 
@@ -760,12 +816,12 @@ function drawPalettePreview() {
   const ctx = canvas.getContext('2d');
   const index = paletteHover ?? paletteSelected;
   const zone = Number($('palette-zone').value);
-  if (index === null && zone === -1) {
+  const excludeExtremes = $('palette-extremes').checked;
+  if (index === null && zone === -1 && !photo.region && !excludeExtremes) {
     ctx.putImageData(photo.pixels, 0, 0);
     return;
   }
   const box = analysisBounds(photo);
-  const excludeExtremes = $('palette-extremes').checked;
   const displayed = new ImageData(new Uint8ClampedArray(photo.pixels.data), photo.width, photo.height);
   for (let y = 0, i = 0; y < photo.height; y++) {
     for (let x = 0; x < photo.width; x++, i += 4) {
@@ -783,6 +839,85 @@ function drawPalettePreview() {
   ctx.putImageData(displayed, 0, 0);
 }
 
+function paletteRingPath(inner, outer, start, end, total) {
+  const point = (radius, offset) => {
+    const angle = offset / total * 2 * Math.PI - Math.PI / 2;
+    return (160 + radius * Math.cos(angle)) + ' ' + (160 + radius * Math.sin(angle));
+  };
+  const middle = (start + end) / 2;
+  const outerArc = ' A' + outer + ' ' + outer + ' 0 0 1 ';
+  const innerArc = ' A' + inner + ' ' + inner + ' 0 0 0 ';
+  // Two half-arcs also cover a segment that takes up the entire circle.
+  return 'M' + point(outer, start) + outerArc + point(outer, middle) + outerArc + point(outer, end) +
+    ' L' + point(inner, end) + innerArc + point(inner, middle) + innerArc + point(inner, start) + ' Z';
+}
+
+const paletteLightnessColors = ['--palette-shadow', '--palette-middle', '--palette-light'].map(themeColor);
+
+function renderPaletteRings(clusters) {
+  const total = clusters.reduce((sum, cluster) => sum + cluster.count, 0);
+  const rings = [];
+  let offset = 0;
+  $('palette-bands').innerHTML = zoneNames.map((name, zone) => {
+    const start = offset;
+    for (const cluster of clusters) {
+      const count = cluster.zones[zone];
+      if (!count) continue;
+      const path = paletteRingPath(111, 151, offset, offset + count, total);
+      rings.push('<path d="' + path + '" fill="' + cluster.hex + '" data-ring-zone="' + zone +
+        '" data-ring-color="' + cluster.index + '"><title>' + name + ' · ' + cluster.name +
+        ' · 占分析范围 ' + fixed(count / total * 100) + '%</title></path>');
+      offset += count;
+    }
+    const count = offset - start;
+    if (count) {
+      const path = paletteRingPath(77, 108, start, offset, total);
+      rings.push('<path d="' + path + '" fill="' + paletteLightnessColors[zone] + '" data-ring-zone="' + zone +
+        '"><title>' + name + ' · ' + fixed(count / total * 100) + '%</title></path>');
+    }
+    return '<button type="button" class="palette-band" data-ring-zone="' + zone + '"' +
+      (count ? '' : ' disabled') + '><span class="dot" style="background:' + paletteLightnessColors[zone] +
+      '"></span><strong>' + name + '</strong><span class="mono">' +
+      (count ? fixed(count / total * 100) + '%' : '无样本') + '</span></button>';
+  }).join('');
+  $('palette-rings').innerHTML = '<circle class="ring-track" cx="160" cy="160" r="131" stroke-width="40"/>' +
+    '<circle class="ring-track" cx="160" cy="160" r="92.5" stroke-width="31"/>' + rings.join('');
+}
+
+function updatePaletteSelection() {
+  const zone = Number($('palette-zone').value);
+  const index = paletteHover ?? paletteSelected;
+  const summary = $('palette-status');
+  const clusters = paletteCache.value.clusters;
+  const total = clusters.reduce((sum, cluster) => sum + cluster.count, 0);
+  const sectionTotal = zone === -1 ? total : clusters.reduce((sum, cluster) => sum + cluster.zones[zone], 0);
+  const cluster = clusters.find((item) => item.index === index);
+  const count = cluster ? (zone === -1 ? cluster.count : cluster.zones[zone]) : sectionTotal;
+  const scopeLabel = paletteCache.photo?.region ? '选区' : '整图';
+  const name = zoneNames[zone] || scopeLabel;
+  const pixels = count.toLocaleString('zh-CN') + ' px';
+  $('palette-center-name').textContent = cluster ? cluster.name : name;
+  $('palette-center-count').textContent = pixels;
+  summary.textContent = count ? [name + (cluster ? ' · ' + cluster.name : ''), pixels,
+    zone !== -1 || cluster ? '占' + scopeLabel + '统计像素 ' + fixed(count / total * 100) + '%' : '',
+    cluster && zone !== -1 ? '占本段 ' + fixed(count / sectionTotal * 100) + '%' : ''].filter(Boolean).join(' · ')
+    : name + '无样本';
+  $('palette-bands').querySelectorAll('button').forEach((button) => {
+    button.setAttribute('aria-pressed', Number(button.dataset.ringZone) === zone);
+  });
+  $('palette-rings').querySelectorAll('path').forEach((path) => {
+    const inZone = zone === -1 || Number(path.dataset.ringZone) === zone;
+    const isColor = 'ringColor' in path.dataset;
+    const matches = isColor && Number(path.dataset.ringColor) === index;
+    path.classList.toggle('ring-dimmed', !inZone || (isColor && index !== null && !matches));
+    path.classList.toggle('ring-selected', inZone && (isColor ? matches : zone !== -1));
+  });
+  $('palette-colors').querySelectorAll('button').forEach((button) => {
+    button.setAttribute('aria-pressed', Number(button.dataset.cluster) === paletteSelected);
+  });
+  drawPalettePreview();
+}
+
 function renderPalette() {
   const photo = activePhoto();
   const filterBlackWhite = $('palette-extremes').checked;
@@ -793,12 +928,9 @@ function renderPalette() {
     paletteSelected = paletteHover = null;
   }
   const clusters = [...paletteCache.value.clusters].sort((a, b) => a.l - b.l);
-  $('palette-bands').innerHTML = zoneNames.map((name, zone) => {
-    const total = clusters.reduce((sum, cluster) => sum + cluster.zones[zone], 0);
-    const parts = clusters.map((cluster) => ({ name: cluster.name, color: cluster.hex, share: total ? cluster.zones[zone] / total : 0 }));
-    return '<div class="palette-band"><strong>' + name + '</strong> · ' +
-      (total ? total.toLocaleString() + ' px' + stacked(parts) : '无样本') + '</div>';
-  }).join('');
+  const file = $('palette-photo-name');
+  file.textContent = file.title = photo?.name || '未导入照片';
+  renderPaletteRings(clusters);
   const zone = Number($('palette-zone').value);
   const population = (cluster) => zone === -1 ? cluster.count : cluster.zones[zone];
   const visible = clusters.filter((cluster) => population(cluster));
@@ -809,8 +941,7 @@ function renderPalette() {
     '<i style="background:' + cluster.hex + '"></i><strong>' + cluster.name + '</strong><span class="mono">' +
     cluster.hex + ' · ' + fixed(population(cluster) / total * 100) + '%</span><span class="mono">L* ' +
     fixed(cluster.l) + ' · C* ' + fixed(cluster.chroma) + '</span></button>').join('');
-  $('palette-status').textContent = total ? (photo.region ? '选区' : '照片') + ' · 悬停或点击色块可定位像素。' : '当前范围无有效像素。';
-  drawPalettePreview();
+  updatePaletteSelection();
 }
 
 for (const id of ['palette-zone', 'palette-count', 'palette-weight', 'palette-sort', 'palette-extremes']) {
@@ -820,14 +951,14 @@ $('palette-colors').onpointerover = (event) => {
   const card = event.target.closest('[data-cluster]');
   if (card && !card.contains(event.relatedTarget)) {
     paletteHover = Number(card.dataset.cluster);
-    drawPalettePreview();
+    updatePaletteSelection();
   }
 };
 $('palette-colors').onpointerout = (event) => {
   const card = event.target.closest('[data-cluster]');
   if (card && !card.contains(event.relatedTarget)) {
     paletteHover = null;
-    drawPalettePreview();
+    updatePaletteSelection();
   }
 };
 $('palette-colors').onclick = (event) => {
@@ -835,23 +966,34 @@ $('palette-colors').onclick = (event) => {
   if (!card) return;
   const index = Number(card.dataset.cluster);
   paletteSelected = paletteSelected === index ? null : index;
-  $('palette-colors').querySelectorAll('button').forEach((item) => {
-    item.setAttribute('aria-pressed', Number(item.dataset.cluster) === paletteSelected);
-  });
-  drawPalettePreview();
+  paletteHover = null;
+  updatePaletteSelection();
 };
+for (const id of ['palette-rings', 'palette-bands']) {
+  $(id).onclick = (event) => {
+    const item = event.target.closest('[data-ring-zone]');
+    if (!item) return;
+    const control = $('palette-zone');
+    const zone = item.dataset.ringZone;
+    const color = item.dataset.ringColor;
+    const alreadyInZone = control.value === zone;
+    control.value = color === undefined && alreadyInZone ? '-1' : zone;
+    paletteSelected = color === undefined || (alreadyInZone && paletteSelected === Number(color)) ? null : Number(color);
+    paletteHover = null;
+    renderPalette();
+    if (id === 'palette-bands') $('palette-bands').querySelector('[data-ring-zone="' + zone + '"]').focus();
+  };
+}
 
 let scopeCache;
 
-function drawScopePreview(photo) {
+function drawScopePreview(photo, zone) {
   const canvas = $('scope-preview');
   canvas.hidden = !photo;
   $('scope-photo-meta').hidden = !photo;
   $('scope-photo-empty').hidden = !!photo;
   if (!photo) return;
-  canvas.width = photo.width;
-  canvas.height = photo.height;
-  canvas.getContext('2d').putImageData(photo.pixels, 0, 0);
+  paintAnalysisPhoto(canvas, photo, photo.region, zone, undefined, true);
   const name = $('scope-photo-name');
   name.textContent = name.title = photo.name;
   $('scope-photo-size').textContent = photo.originalWidth + ' × ' + photo.originalHeight;
@@ -860,15 +1002,36 @@ function drawScopePreview(photo) {
 function drawVector(values, gain) {
   const ctx = $('vectorscope').getContext('2d');
   const size = ctx.canvas.width, center = size / 2, radius = center - 33;
+  const turn = 2 * Math.PI;
   const px = (cb) => center + radius * cb / .6;
   const py = (cr) => center - radius * cr / .6;
-  ctx.fillStyle = '#070b12';
-  ctx.fillRect(0, 0, size, size);
-  ctx.strokeStyle = '#3f5067';
+  const targets = [
+    ['R', 1, 0, 0, '#922b36'], ['Mg', 1, 0, 1, '#8b3a71'], ['B', 0, 0, 1, '#245e9c'],
+    ['Cy', 0, 1, 1, '#176365'], ['G', 0, 1, 0, '#1d6b43'], ['Yl', 1, 1, 0, '#77611d']
+  ].map(([label, r, g, b, color]) => {
+    const rgb = [r, g, b].map((channel) => channel * 255 * .75);
+    const [, cb, cr] = signal(...rgb);
+    const ringColor = 'rgb(' + rgb.map(Math.round).join(', ') + ')';
+    return { label, color, ringColor, cb, cr, angle: Math.atan2(-cr, cb) };
+  }).sort((a, b) => a.angle - b.angle);
+
+  ctx.clearRect(0, 0, size, size);
+  const firstTarget = targets[0];
+  const ring = ctx.createConicGradient(firstTarget.angle, center, center);
+  for (const { angle, ringColor } of targets) {
+    ring.addColorStop((angle - firstTarget.angle) / turn, ringColor);
+  }
+  ring.addColorStop(1, firstTarget.ringColor);
+  ctx.strokeStyle = ring;
+  ctx.lineWidth = 20;
+  ctx.beginPath();
+  ctx.arc(center, center, radius + 15, 0, turn);
+  ctx.stroke();
+  ctx.strokeStyle = themeColor('--chart-grid');
   ctx.lineWidth = 1.25;
   for (const scale of [.25, .5, .75, 1]) {
     ctx.beginPath();
-    ctx.arc(center, center, radius * scale, 0, Math.PI * 2);
+    ctx.arc(center, center, radius * scale, 0, turn);
     ctx.stroke();
   }
   ctx.beginPath();
@@ -883,7 +1046,7 @@ function drawVector(values, gain) {
     const cr = (.5 - Math.floor(i / vectorBins) / (vectorBins - 1)) * 1.2;
     const r = .52 + 1.5748 * cr, b = .52 + 1.8556 * cb;
     const g = (.52 - .2126 * r - .0722 * b) / .7152;
-    const channels = [r, g, b].map((value) => Math.round(36 + clamp(value, 0, 1) * 219));
+    const channels = [r, g, b].map((value) => Math.round(26 + clamp(value, 0, 1) * 139));
     ctx.globalAlpha = opacity(values[i]);
     ctx.fillStyle = 'rgb(' + channels.join(',') + ')';
     ctx.fillRect(px(cb) - 1, py(cr) - 1, pixelSize + .65, pixelSize + .65);
@@ -893,41 +1056,35 @@ function drawVector(values, gain) {
     const angle = 123 * Math.PI / 180;
     const x = center + radius * Math.cos(angle), y = center - radius * Math.sin(angle);
     ctx.setLineDash([6, 6]);
-    ctx.strokeStyle = '#f1bb78';
+    ctx.strokeStyle = themeColor('--dim');
     ctx.beginPath();
     ctx.moveTo(center, center); ctx.lineTo(x, y); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = '#f1bb78';
+    ctx.fillStyle = themeColor('--dim');
     ctx.font = '14px system-ui';
-    ctx.fillText('肤色参考 123°', x - 62, y - 6);
+    ctx.fillText('肤色参考 123°', x + 12, y + 18);
   }
-  const targets = [
-    ['R', 1, 0, 0, '#ff8692'], ['Mg', 1, 0, 1, '#ff9ee5'], ['B', 0, 0, 1, '#9fb6ff'],
-    ['Cy', 0, 1, 1, '#83ecee'], ['G', 0, 1, 0, '#91eab4'], ['Yl', 1, 1, 0, '#f7dc8c']
-  ];
   ctx.font = 'bold 14px monospace';
   ctx.lineWidth = 1.7;
-  for (const [label, r, g, b, color] of targets) {
-    const [, cb, cr] = signal(191.25 * r, 191.25 * g, 191.25 * b);
+  for (const { label, color, cb, cr } of targets) {
     const x = px(cb), y = py(cr);
     ctx.strokeStyle = ctx.fillStyle = color;
     ctx.strokeRect(x - 5, y - 5, 10, 10);
     ctx.fillText(label, x + 9, y + 5);
   }
-  ctx.fillStyle = '#b7c6da';
-  ctx.fillText('+Cr', center + 9, 23);
-  ctx.fillText('+Cb', size - 39, center + 21);
+  ctx.fillStyle = themeColor('--muted');
+  ctx.fillText('+Cr', center + 9, center - radius + 17);
+  ctx.fillText('+Cb', center + radius - 31, center + 18);
 }
 
 function drawSignal(id, values, gain, colors) {
   const ctx = $(id).getContext('2d');
   const { width, height } = ctx.canvas;
   const inset = 33, bottom = height - 17, horizontal = width - inset - 10;
-  ctx.fillStyle = '#070b12';
-  ctx.fillRect(0, 0, width, height);
+  ctx.clearRect(0, 0, width, height);
   ctx.font = '11px monospace';
-  ctx.strokeStyle = '#324358';
-  ctx.fillStyle = '#a5b4c8';
+  ctx.strokeStyle = themeColor('--chart-grid');
+  ctx.fillStyle = themeColor('--muted');
   const guides = id === 'rgb-histogram' ? [0, 64, 128, 192, 255] : [255, 192, 128, 64, 0];
   guides.forEach((level, i) => {
     ctx.beginPath();
@@ -981,17 +1138,20 @@ function renderScopes() {
   const photo = activePhoto();
   const zone = Number($('scope-zone').value);
   const key = zone === -1 ? '-1' : [zone, lower, upper].join('/');
-  if (scopeCache?.photo !== photo) drawScopePreview(photo);
   if (!scopeCache || scopeCache.photo !== photo || scopeCache.region !== photo?.region || scopeCache.key !== key) {
     scopeCache = { photo, region: photo?.region, key, result: readScopes(photo, zone, lower, upper) };
+    drawScopePreview(photo, zone);
   }
   const { wave, parade, vector, histograms, count } = scopeCache.result;
   const gain = Number($('scope-gain').value);
-  const rgbColors = ['#ff677e', '#5edba3', '#729aff'];
+  const rgbColors = ['#922b36', '#1d6b43', '#245e9c'];
   $('scope-gain-value').textContent = fixed(gain) + '×';
-  $('scope-count').textContent = count ? count.toLocaleString() + ' px' + (photo.region ? ' · 选区' : '') : '当前范围无有效像素';
+  const sourceLabel = comparing ? $('analysis-photo').selectedOptions[0].textContent : '';
+  const scopeLabel = photo?.region ? '选区' : '整图';
+  $('scope-photo-range').textContent = [sourceLabel, scopeLabel, zoneNames[zone]].filter(Boolean).join(' · ');
+  $('scope-count').textContent = count ? count.toLocaleString('zh-CN') + ' px' : '无有效像素';
   drawVector(vector, gain);
-  drawSignal('waveform', wave, gain, ['#dcecff']);
+  drawSignal('waveform', wave, gain, [themeColor('--ink')]);
   drawSignal('parade', parade, gain, rgbColors);
   drawSignal('rgb-histogram', histograms, gain, rgbColors);
 }
@@ -1076,8 +1236,32 @@ photoIds.forEach((id) => {
   canvas.onpointercancel = () => { start = null; drawPhoto(id); };
 });
 
-$('lower').oninput = (event) => { lower = Math.min(Number(event.target.value), upper - 1); updateThresholds(); };
-$('upper').oninput = (event) => { upper = Math.max(Number(event.target.value), lower + 1); updateThresholds(); };
+function setThreshold(id, value) {
+  if (id === 'lower') lower = clamp(value, 1, upper - 1);
+  else upper = clamp(value, lower + 1, 99);
+  updateThresholds();
+}
+
+for (const id of ['lower', 'upper']) {
+  $(id).oninput = (event) => setThreshold(id, Number(event.target.value));
+}
+document.querySelectorAll('[data-threshold]').forEach((handle) => {
+  const id = handle.dataset.threshold;
+  const valueAt = (event) => {
+    const { left, width } = $('histogram').getBoundingClientRect();
+    return (event.clientX - left) / width * 100;
+  };
+  let offset = 0;
+  handle.onpointerdown = (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    offset = (id === 'lower' ? lower : upper) - valueAt(event);
+    handle.setPointerCapture(event.pointerId);
+  };
+  handle.onpointermove = (event) => {
+    if (handle.hasPointerCapture(event.pointerId)) setThreshold(id, Math.round(valueAt(event) + offset));
+  };
+});
 $('reset').onclick = () => { lower = 33; upper = 66; updateThresholds(); };
 $('mask-controls').onclick = (event) => {
   const button = event.target.closest('[data-mask]');
